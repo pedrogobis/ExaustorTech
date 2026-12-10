@@ -120,3 +120,9 @@ Como `button.cpp` e `fan_control.cpp` não dependem da API do Arduino/ESP32, é 
 ```bash
 g++ -std=c++17 -Wall -Wextra -Iinclude src/button.cpp src/fan_control.cpp test/test_control_logic.cpp -o /tmp/exaustor_tests && /tmp/exaustor_tests
 ```
+
+---
+
+## Atualizações Futuras (Roadmap)
+
+Veja o plano de evolução — incluindo a **v1.1 (alimentação única 12V com módulo step-down LM2596 para operação autônoma sem USB-C)** — em [`docs/ROADMAP.md`](docs/ROADMAP.md).
