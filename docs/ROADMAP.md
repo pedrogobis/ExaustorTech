@@ -9,7 +9,7 @@ Registro de melhorias planejadas para a evolução do projeto após a validaçã
 - **Controlador:** ESP32-C3 SuperMini (`script_final` como ambiente padrão no `platformio.ini`).
 - **Pinagem oficial:** `POT=GPIO0` | `PWM=GPIO1 (MOSFET D4184)` | `BOTAO=GPIO3` | `DHT11=GPIO4`.
 - **Alimentação atual:** ESP32-C3 via cabo **USB-C** (5V) + estágio de potência via **fonte externa 12V** nos bornes `DC+`/`DC-` do D4184.
-- **Validação:** modo `AUTO` (curva 20 °C–32 °C), modo `MANUAL` (potenciômetro 10k com filtro + zona morta), leitura contínua do DHT11 nos dois modos e acionamento dos 2 coolers 12V testados e aprovados.
+- **Validação:** modo `AUTO` (curva 20 °C–32 °C), modo `MANUAL` (potenciômetro 10k com filtro + zona morta), leitura contínua do DHT11 nos dois modos, acionamento dos 2 coolers 12V e **painel web local em tempo real via Wi-Fi (`/` + `/api/status` + mDNS `exaustortech.local`)** testados e aprovados.
 
 ---
 
@@ -55,4 +55,5 @@ Eliminar a necessidade do cabo USB-C para operação contínua, alimentando o **
 
 - [ ] **Montagem definitiva:** migrar da protoboard para placa perfurada/PCI com bornes parafusados e acomodar em gabinete com passagem de ar e botão/potenciômetro no painel frontal.
 - [ ] **Histerese de `1,0 °C` no `script_final`:** opcionalmente portar a histerese (liga em `>= 20,0 °C`, desliga somente `< 19,0 °C`) caso o ambiente trabalhe frequentemente próximo de `20 °C`.
-- [ ] **Telemetria Wi-Fi (opcional):** aproveitar o Wi-Fi integrado do ESP32-C3 para painel web local simples (temperatura, umidade, modo atual e controle remoto).
+- [x] **Telemetria Wi-Fi (Painel Web Local):** implementado em `src/script_final.cpp` (`/` + `/api/status` + `http://exaustortech.local`), com credenciais protegidas em `include/secrets.h` (fora do Git).
+- [ ] **Controle remoto via painel web (opcional):** adicionar botão para alternar `AUTO ↔ MANUAL` e controle de velocidade diretamente pelo navegador.

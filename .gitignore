@@ -12,6 +12,9 @@
 *.swo
 *~
 
+# Credenciais locais (NUNCA versionar senhas de Wi-Fi!)
+include/secrets.h
+
 # Sistema / Binarios temporarios
 .DS_Store
 Thumbs.db
