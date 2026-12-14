@@ -4,6 +4,7 @@
 #include <LittleFS.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <Wire.h>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -27,15 +28,22 @@
 // Pinagem oficial:
 //   - GPIO0 : Potenciometro 10k (ADC1_CH0, alimentar em 3.3V! Compativel c/ Wi-Fi)
 //   - GPIO1 : Modulo MOSFET D4184 (pino PWM/TRIG -> LEDC 1 kHz, 8 bits)
+//   - GPIO2 : I2C SCL para sensor AHT20 (alimentar em 3.3V!)
 //   - GPIO3 : Botao fisico (INPUT_PULLUP -> fecha para GND)
-//   - GPIO4 : Sensor DHT11 (DATA, alimentar em 3.3V!)
+//   - GPIO4 : I2C SDA para sensor AHT20 (ou DATA se fallback para DHT11)
 // =============================================================================
 
 constexpr uint8_t POT_PIN = 0;
 constexpr uint8_t FAN_PWM_PIN = 1;
+constexpr uint8_t I2C_SCL_PIN = 2;
 constexpr uint8_t BUTTON_PIN = 3;
+constexpr uint8_t I2C_SDA_PIN = 4;
 constexpr uint8_t DHT_PIN = 4;
 constexpr uint8_t DHT_TYPE = DHT11;
+constexpr uint8_t AHT20_ADDR = 0x38;
+constexpr uint32_t I2C_FREQ_HZ = 100000UL; // 100 kHz: maior estabilidade em cabo externo
+constexpr unsigned long AHT20_MEASURE_WAIT_MS = 85UL;
+constexpr unsigned long AHT20_MEASURE_TIMEOUT_MS = 160UL;
 
 constexpr unsigned long SENSOR_INTERVAL_MS = 2000UL;
 constexpr unsigned long TELEMETRY_INTERVAL_MS = 2000UL;
@@ -94,8 +102,18 @@ enum class ManualSource : uint8_t {
   WEB = 1
 };
 
+enum class SensorKind : uint8_t {
+  DHT11_SENSOR = 0,
+  AHT20_SENSOR = 1
+};
+
 DHT dht(DHT_PIN, DHT_TYPE);
 WebServer server(80);
+
+SensorKind activeSensor = SensorKind::DHT11_SENSOR;
+bool ahtMeasuring = false;
+unsigned long ahtTriggerAt = 0;
+uint8_t ahtConsecutiveErrors = 0;
 
 bool automaticMode = true;
 ManualSource manualSource = ManualSource::POT;
@@ -221,7 +239,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     <div class="card">
       <div class="label">Umidade</div>
       <div class="val"><span id="hum">--</span><span class="unit">%</span></div>
-      <div class="detail" id="sensorState">Sensor DHT11</div>
+      <div class="detail" id="sensorState">Sensor</div>
     </div>
     <div class="card full">
       <div class="label">Velocidade dos Coolers</div>
@@ -376,10 +394,11 @@ function applyState(d,fromControl){
   b.textContent=isAuto?'AUTO':('MANUAL \u2022 '+(isWebManual?'WEB':'POT'));
   b.className='badge '+(isAuto?'auto':'manual');
 
+  const sName=d.sensorName||'Sensor';
   document.getElementById('temp').textContent=d.temp!==null?d.temp.toFixed(1):'N/A';
   document.getElementById('tempAvg').textContent=d.tempAvg!==null?d.tempAvg.toFixed(1):'N/A';
   document.getElementById('hum').textContent=d.humidity!==null?d.humidity.toFixed(1):'N/A';
-  document.getElementById('sensorState').textContent=d.sensorOk?'DHT11 OK':'DHT11 sem leitura';
+  document.getElementById('sensorState').textContent=d.sensorOk?(sName+' OK'):(sName+' sem leitura');
   document.getElementById('speed').textContent=d.speedPct;
   document.getElementById('bar').style.width=d.speedPct+'%';
   document.getElementById('pwm').textContent=d.pwm+'/255';
@@ -392,7 +411,7 @@ function applyState(d,fromControl){
   btnUsePot.classList.toggle('hidden',!isWebManual);
 
   if(isAuto){
-    ctrlHint.textContent='Autom\u00e1tico via DHT11 (20\u201332 \u00b0C). Ajustar a velocidade acima muda para Manual.';
+    ctrlHint.textContent='Autom\u00e1tico via '+sName+' (20\u201332 \u00b0C). Ajustar a velocidade acima muda para Manual.';
   }else if(isWebManual){
     ctrlHint.textContent='Fonte ativa: Painel Web (girar o potenci\u00f4metro f\u00edsico retoma o controle).';
   }else{
@@ -438,7 +457,7 @@ function renderHistory(){
     stMin.textContent='--';
     stMax.textContent='--';
     chartBox.innerHTML='<div class="chart-empty">Sem registros neste per\u00edodo ainda.<br>As m\u00e9dias por hora s\u00e3o gravadas automaticamente na Flash.</div>';
-    pointInfo.textContent='Aguardando leituras v\u00e1lidas do DHT11 e sincroniza\u00e7\u00e3o do rel\u00f3gio.';
+    pointInfo.textContent='Aguardando leituras v\u00e1lidas do sensor e sincroniza\u00e7\u00e3o do rel\u00f3gio.';
     return;
   }
 
@@ -781,7 +800,199 @@ bool updateButton(unsigned long now) {
   return false;
 }
 
+const char* activeSensorName() {
+  return (activeSensor == SensorKind::AHT20_SENSOR) ? "AHT20" : "DHT11";
+}
+
+uint8_t aht20Crc8(const uint8_t* data, size_t len) {
+  uint8_t crc = 0xFF;
+  for (size_t i = 0; i < len; ++i) {
+    crc ^= data[i];
+    for (uint8_t bit = 0; bit < 8; ++bit) {
+      if (crc & 0x80) {
+        crc = static_cast<uint8_t>((crc << 1) ^ 0x31);
+      } else {
+        crc = static_cast<uint8_t>(crc << 1);
+      }
+    }
+  }
+  return crc;
+}
+
+bool aht20Calibrate() {
+  Wire.beginTransmission(AHT20_ADDR);
+  Wire.write(0xBE);
+  Wire.write(0x08);
+  Wire.write(0x00);
+  if (Wire.endTransmission() != 0) {
+    return false;
+  }
+  delay(12);
+  return true;
+}
+
+bool initAht20() {
+  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+  Wire.setClock(I2C_FREQ_HZ);
+  Wire.setTimeOut(50);
+  delay(40);
+
+  Wire.beginTransmission(AHT20_ADDR);
+  if (Wire.endTransmission() != 0) {
+    Wire.end();
+    return false;
+  }
+
+  Wire.beginTransmission(AHT20_ADDR);
+  Wire.write(0x71);
+  if (Wire.endTransmission() != 0) {
+    Wire.end();
+    return false;
+  }
+  if (Wire.requestFrom(AHT20_ADDR, static_cast<uint8_t>(1)) != 1) {
+    Wire.end();
+    return false;
+  }
+  const uint8_t status = Wire.read();
+  if ((status & 0x08) == 0) {
+    if (!aht20Calibrate()) {
+      Wire.end();
+      return false;
+    }
+  }
+  return true;
+}
+
+void initClimateSensor() {
+  if (initAht20()) {
+    activeSensor = SensorKind::AHT20_SENSOR;
+    ahtMeasuring = false;
+    ahtConsecutiveErrors = 0;
+    Serial.println(F("[SENSOR] AHT20 detectado via I2C (SDA=GPIO4, SCL=GPIO2, 100 kHz)"));
+  } else {
+    activeSensor = SensorKind::DHT11_SENSOR;
+    dht.begin();
+    Serial.println(F("[SENSOR] AHT20 nao encontrado; usando fallback DHT11 (GPIO4)"));
+  }
+}
+
+void clearClimateSamples() {
+  temperatureC = NAN;
+  humidityPct = NAN;
+  sampleIndex = 0;
+  validSamples = 0;
+  for (uint8_t i = 0; i < 3; ++i) {
+    tempSamples[i] = NAN;
+  }
+}
+
+void acceptClimateSample(float t, float h) {
+  temperatureC = t;
+  humidityPct = h;
+  tempSamples[sampleIndex] = t;
+  sampleIndex = (sampleIndex + 1) % 3;
+  if (validSamples < 3) {
+    ++validSamples;
+  }
+}
+
+bool readAht20NonBlocking(unsigned long now) {
+  if (!ahtMeasuring) {
+    if ((now - lastSensorAt) < SENSOR_INTERVAL_MS) {
+      return false;
+    }
+    lastSensorAt = now;
+
+    Wire.beginTransmission(AHT20_ADDR);
+    Wire.write(0xAC);
+    Wire.write(0x33);
+    Wire.write(0x00);
+    if (Wire.endTransmission() != 0) {
+      if (ahtConsecutiveErrors < 255) {
+        ++ahtConsecutiveErrors;
+      }
+      if (ahtConsecutiveErrors >= 3) {
+        aht20Calibrate();
+      }
+      clearClimateSamples();
+      return false;
+    }
+
+    ahtMeasuring = true;
+    ahtTriggerAt = now;
+    return false;
+  }
+
+  const unsigned long elapsed = now - ahtTriggerAt;
+  if (elapsed < AHT20_MEASURE_WAIT_MS) {
+    return false;
+  }
+
+  uint8_t buf[7] = {0};
+  const uint8_t got = Wire.requestFrom(AHT20_ADDR, static_cast<uint8_t>(7));
+  if (got != 7) {
+    ahtMeasuring = false;
+    if (ahtConsecutiveErrors < 255) {
+      ++ahtConsecutiveErrors;
+    }
+    if (ahtConsecutiveErrors >= 3) {
+      aht20Calibrate();
+    }
+    clearClimateSamples();
+    return false;
+  }
+
+  for (uint8_t i = 0; i < 7; ++i) {
+    buf[i] = Wire.read();
+  }
+
+  // Bit 7 (0x80) = medicao ainda em andamento
+  if (buf[0] & 0x80) {
+    if (elapsed >= AHT20_MEASURE_TIMEOUT_MS) {
+      ahtMeasuring = false;
+      clearClimateSamples();
+    }
+    return false;
+  }
+
+  ahtMeasuring = false;
+
+  // Valida CRC-8 dos 6 bytes contra o 7o byte (protecao contra ruido em cabo externo)
+  if (aht20Crc8(buf, 6) != buf[6]) {
+    if (ahtConsecutiveErrors < 255) {
+      ++ahtConsecutiveErrors;
+    }
+    clearClimateSamples();
+    return false;
+  }
+
+  const uint32_t rawHum =
+      (static_cast<uint32_t>(buf[1]) << 12) |
+      (static_cast<uint32_t>(buf[2]) << 4) |
+      (static_cast<uint32_t>(buf[3]) >> 4);
+  const uint32_t rawTemp =
+      (static_cast<uint32_t>(buf[3] & 0x0F) << 16) |
+      (static_cast<uint32_t>(buf[4]) << 8) |
+      static_cast<uint32_t>(buf[5]);
+
+  const float h = (static_cast<float>(rawHum) * 100.0f) / 1048576.0f;
+  const float t = ((static_cast<float>(rawTemp) * 200.0f) / 1048576.0f) - 50.0f;
+
+  if (isnan(t) || isnan(h) || t < -40.0f || t > 85.0f || h < 0.0f || h > 100.0f) {
+    clearClimateSamples();
+    return false;
+  }
+
+  ahtConsecutiveErrors = 0;
+  acceptClimateSample(t, h);
+  return true;
+}
+
 bool readClimate(unsigned long now) {
+  if (activeSensor == SensorKind::AHT20_SENSOR) {
+    return readAht20NonBlocking(now);
+  }
+
   if ((now - lastSensorAt) < SENSOR_INTERVAL_MS) {
     return false;
   }
@@ -792,24 +1003,12 @@ bool readClimate(unsigned long now) {
   const float h = dht.readHumidity();
 
   if (!isnan(t) && !isnan(h)) {
-    temperatureC = t;
-    humidityPct = h;
-    tempSamples[sampleIndex] = t;
-    sampleIndex = (sampleIndex + 1) % 3;
-    if (validSamples < 3) {
-      ++validSamples;
-    }
+    acceptClimateSample(t, h);
     return true;
   }
 
   // Falha de leitura: limpa leituras e reseta indice/buffer para nunca travar em NAN
-  temperatureC = NAN;
-  humidityPct = NAN;
-  sampleIndex = 0;
-  validSamples = 0;
-  for (uint8_t i = 0; i < 3; ++i) {
-    tempSamples[i] = NAN;
-  }
+  clearClimateSamples();
   return false;
 }
 
@@ -1217,12 +1416,12 @@ void sendStatusJson() {
   const bool sensorOk = !isnan(temperatureC) && !isnan(humidityPct);
   const bool synced = isClockSynced();
   const String ipStr = WiFi.localIP().toString();
-  char json[448];
+  char json[480];
   std::snprintf(
       json,
       sizeof(json),
       "{\"mode\":\"%s\",\"manualSource\":\"%s\",\"temp\":%s,\"tempAvg\":%s,\"humidity\":%s,"
-      "\"speedPct\":%d,\"pwm\":%d,\"minActivePct\":%d,\"sensorOk\":%s,"
+      "\"speedPct\":%d,\"pwm\":%d,\"minActivePct\":%d,\"sensorOk\":%s,\"sensorName\":\"%s\","
       "\"timeSynced\":%s,\"historyHours\":%u,\"retentionDays\":%u,"
       "\"uptimeSec\":%lu,\"rssi\":%d,\"ip\":\"%s\"}",
       automaticMode ? "AUTO" : "MANUAL",
@@ -1234,6 +1433,7 @@ void sendStatusJson() {
       appliedPwm,
       pwmToPercent(AUTO_PWM_MIN),
       sensorOk ? "true" : "false",
+      activeSensorName(),
       synced ? "true" : "false",
       static_cast<unsigned int>(historyCount),
       static_cast<unsigned int>(HISTORY_RETENTION_DAYS),
@@ -1702,16 +1902,15 @@ void setup() {
     delay(10);
   }
 
-  dht.begin();
-
   Serial.println();
   Serial.println(F("=================================================="));
   Serial.println(F("  ExaustorTech - ESP32-C3 SuperMini (Final + Web)"));
   Serial.println(F("=================================================="));
-  Serial.println(F("Portas: POT=GPIO0 | PWM=GPIO1 | BOTAO=GPIO3 | DHT11=GPIO4"));
+  Serial.println(F("Portas: POT=GPIO0 | PWM=GPIO1 | SCL=GPIO2 | BOTAO=GPIO3 | SDA/DHT=GPIO4"));
   Serial.println(F("PWM: LEDC 1 kHz (8 bits) | Modo inicial: AUTO"));
   Serial.println(F("--------------------------------------------------"));
 
+  initClimateSensor();
   initHistory();
   initWifi();
 
@@ -1720,7 +1919,7 @@ void setup() {
   lastRawButton = stableButton = digitalRead(BUTTON_PIN);
   buttonChangedAt = now;
 
-  // Aguarda ~1s para estabilizacao eletrica do DHT11 antes da 1a leitura
+  // Aguarda ~1s para estabilizacao eletrica do sensor antes da 1a leitura
   lastSensorAt = now - (SENSOR_INTERVAL_MS - 1000UL);
   lastManualAt = now;
   lastTelemetryAt = now - (TELEMETRY_INTERVAL_MS - 1100UL);

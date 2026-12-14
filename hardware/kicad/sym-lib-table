@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "ExaustorTech")(type "KiCad")(uri "${KIPRJMOD}/ExaustorTech.kicad_sym")(options "")(descr "Simbolos locais ExaustorTech"))
+)

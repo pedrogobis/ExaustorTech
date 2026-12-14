@@ -1,0 +1,12 @@
+(footprint "D_DO41_P5.08mm_Vert"
+  (version 20240108)
+  (generator "ExaustorTech_Gen")
+  (layer "F.Cu")
+  (property "Reference" "REF**" (at 0 -2) (layer "F.SilkS") (effects (font (size 1.0 1.0) (thickness 0.15))))
+  (property "Value" "D_DO41_P5.08mm_Vert" (at 0 2) (layer "F.Fab") (effects (font (size 1.0 1.0) (thickness 0.15))))
+    (fp_rect (start -0.700 1.350) (end 0.700 3.750) (stroke (width 0.15) (type solid)) (fill none) (layer "F.SilkS") (uuid "a8fbc983-3de7-5109-bdf0-720b502f45bf"))
+    (fp_line (start -0.700 1.850) (end 0.700 1.850) (stroke (width 0.30) (type solid)) (fill none) (layer "F.SilkS") (uuid "734e522b-c4cb-56d3-b841-7380ad91bd5a"))
+    (fp_text user "K" (at 0.000 -1.800) (layer "F.SilkS") (uuid "88723515-c372-5fe4-9518-d82361fb4f88") (effects (font (size 0.85 0.85) (thickness 0.14))))
+    (pad "1" thru_hole rect (at 0.000 0.000) (size 1.70 1.70) (drill 1.00) (layers "*.Cu" "*.Mask") (uuid "77ef1689-ab9a-58af-9b43-de3aaf6104ef"))
+    (pad "2" thru_hole circle (at 0.000 5.080) (size 1.70 1.70) (drill 1.00) (layers "*.Cu" "*.Mask") (uuid "74c9a312-443b-53d2-9966-e8abe35df834"))
+)

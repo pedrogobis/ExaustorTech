@@ -10,16 +10,24 @@ O projeto separa completamente a **lógica de controle** da **camada de hardware
 
 ```text
 ExaustorTech/
-├── platformio.ini              # Configuração PlatformIO (env:esp32c3 padrão + env:uno legado)
+├── platformio.ini              # Configuração PlatformIO (env:script_final padrão + esp32c3 + uno)
+├── docs/
+│   ├── Exaustor_Ventilador_ESP32C3-SuperMini.ckt # Diagrama editável de conexões (Cirkit Designer)
+│   ├── diagrama_ligacao_esp32c3.png              # Diagrama visual de ligação (ESP32-C3 + D4184)
+│   └── ROADMAP.md                                # Histórico de evolução e melhorias planejadas
+├── hardware/
+│   └── kicad/                  # Projeto KiCad 10 para placa perfurada 5×7 cm (ERC=0, DRC=0)
 ├── include/
 │   ├── config.h                # Pinagem (ESP32-C3 / ESP32 / Uno), limiares, PWM e temporizações
+│   ├── secrets.h.example       # Modelo de credenciais Wi-Fi (copiar para include/secrets.h)
 │   ├── types.h                 # Tipos compartilhados (ControlMode, SensorData, SystemState)
 │   ├── hal.h                   # Interface de abstração de hardware (GPIO, PWM, ADC, DHT11)
 │   ├── button.h                # Debounce não-bloqueante por software
 │   ├── fan_control.h           # Média móvel, histerese, curva AUTO e mapeamento MANUAL
 │   └── telemetry.h             # Formatação de telemetria Serial
 ├── src/
-│   ├── main.cpp                # Loop principal não-bloqueante baseado em millis()
+│   ├── script_final.cpp        # Firmware principal (ESP32-C3 + AHT20/DHT11 + Web/Wi-Fi + LittleFS 30d)
+│   ├── main.cpp                # Versão modular alternativa baseada em millis()
 │   ├── hal.cpp                 # Implementação HAL (ESP32-C3 LEDC/ADC 12-bit + Uno legado)
 │   ├── button.cpp              # Implementação do debounce de borda
 │   ├── fan_control.cpp         # Implementação das curvas PWM e filtros
@@ -30,20 +38,24 @@ ExaustorTech/
 
 ---
 
-## Diagrama de Ligação (ESP32-C3 SuperMini + MOSFET D4184)
+## Diagrama de Ligação e Hardware (ESP32-C3 SuperMini + MOSFET D4184)
+
+- **Diagrama de conexões editável (Cirkit Designer):** [`docs/Exaustor_Ventilador_ESP32C3-SuperMini.ckt`](docs/Exaustor_Ventilador_ESP32C3-SuperMini.ckt)
+- **Projeto KiCad 10 (placa perfurada 5×7 cm, LM2596 + AHT20 + 4× Coolers):** [`hardware/kicad/README.md`](hardware/kicad/README.md) (inclui esquemático e layout em PDF/SVG)
 
 ![Diagrama de Ligação ESP32-C3 SuperMini](docs/diagrama_ligacao_esp32c3.png)
 
 ## Pinagem (ESP32-C3 — Alvo Principal)
 
-A pinagem padrão em `include/config.h` evita pinos de USB nativo (`GPIO18`/`GPIO19`), UART0 (`GPIO20`/`GPIO21`), strapping (`GPIO2`, `GPIO8`, `GPIO9`) e LED onboard (`GPIO8`), sendo compatível com **ESP32-C3 SuperMini**, **WEMOS LOLIN C3 Mini**, **ESP32-C3-DevKitM-1** e **XIAO ESP32C3**:
+A pinagem padrão evita pinos de USB nativo (`GPIO18`/`GPIO19`), UART0 (`GPIO20`/`GPIO21`) e LED onboard (`GPIO8`), sendo compatível com **ESP32-C3 SuperMini**, **WEMOS LOLIN C3 Mini**, **ESP32-C3-DevKitM-1** e **XIAO ESP32C3**:
 
 | Componente | Pino no ESP32-C3 | Observação |
 | :--- | :---: | :--- |
 | **Potenciômetro Linear 10k** | `GPIO0` (`ADC1_CH0`) | Extremos em **`3.3V`** e `GND`, terminal central (wiper) em `GPIO0` (ADC 12 bits: `0..4095`) |
 | **Módulo MOSFET (SIG)** | `GPIO1` (LEDC PWM) | Controle PWM 8 bits (`0..255`) a `1 kHz` via LEDC |
+| **Sensor AHT20 (SCL)** | `GPIO2` (I2C) | Barramento I2C 100 kHz para **AHT20** (`0x38`, alimentação **`3.3V`**) no `script_final` |
 | **Botão Push-Button** | `GPIO3` e `GND` | Usa `INPUT_PULLUP` interno (ativo em nível `LOW`) |
-| **Sensor DHT11 (DATA)** | `GPIO4` | Alimentação **`3.3V`** + `GND` (pull-up 10k para `3.3V` se for sensor sem placa) |
+| **Sensor AHT20 (SDA) / DHT11 (DATA)** | `GPIO4` | `SDA` do **AHT20** (auto-detectado no boot) ou fallback automático para **DHT11** em **`3.3V`** |
 
 ### Boas Práticas Elétricas (ESP32-C3 em 3,3V + Coolers 12V)
 - **Tensão Lógica 3,3V (Crítico):** o ESP32-C3 **não é tolerante a 5V**. Alimente o potenciômetro e o sensor DHT11 em **`3.3V`** (nunca conecte 5V nos GPIOs ou no ADC).

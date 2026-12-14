@@ -1,0 +1,10 @@
+(footprint "PinHeader_1x02_P2.54mm_Vert"
+  (version 20240108)
+  (generator "ExaustorTech_Gen")
+  (layer "F.Cu")
+  (property "Reference" "REF**" (at 0 -2) (layer "F.SilkS") (effects (font (size 1.0 1.0) (thickness 0.15))))
+  (property "Value" "PinHeader_1x02_P2.54mm_Vert" (at 0 2) (layer "F.Fab") (effects (font (size 1.0 1.0) (thickness 0.15))))
+    (fp_rect (start -1.270 -1.270) (end 1.270 3.810) (stroke (width 0.15) (type solid)) (fill none) (layer "F.SilkS") (uuid "1439687e-df73-5cbe-a29d-55607f72a212"))
+    (pad "1" thru_hole rect (at 0.000 0.000) (size 1.70 1.70) (drill 1.00) (layers "*.Cu" "*.Mask") (uuid "77ef1689-ab9a-58af-9b43-de3aaf6104ef"))
+    (pad "2" thru_hole circle (at 0.000 2.540) (size 1.70 1.70) (drill 1.00) (layers "*.Cu" "*.Mask") (uuid "43907df9-c34b-59c8-b4cd-641686630685"))
+)
