@@ -132,6 +132,19 @@ bool webServerStarted = false;
 bool mdnsStarted = false;
 bool ntpConfigured = false;
 bool fsReady = false;
+volatile bool wifiDisconnectFlag = false;
+volatile uint8_t wifiDisconnectReason = 0;
+uint8_t wifiTxProfileIdx = 0;
+
+constexpr wifi_power_t WIFI_TX_PROFILES[] = {
+    WIFI_POWER_11dBm,
+    WIFI_POWER_8_5dBm,
+    WIFI_POWER_15dBm,
+    WIFI_POWER_17dBm,
+    WIFI_POWER_19_5dBm,
+};
+constexpr uint8_t WIFI_TX_PROFILE_COUNT =
+    static_cast<uint8_t>(sizeof(WIFI_TX_PROFILES) / sizeof(WIFI_TX_PROFILES[0]));
 
 float temperatureC = NAN;
 float humidityPct = NAN;
@@ -1819,9 +1832,17 @@ void initWifi() {
 
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
+  WiFi.setAutoReconnect(false);
   WiFi.setHostname(MDNS_HOSTNAME);
-  // Potencia moderada evita instabilidade de RF comum na antena do ESP32-C3 SuperMini
-  WiFi.setTxPower(WIFI_POWER_11dBm);
+  WiFi.onEvent(
+      [](WiFiEvent_t /*event*/, WiFiEventInfo_t info) {
+        wifiDisconnectReason = info.wifi_sta_disconnected.reason;
+        wifiDisconnectFlag = true;
+      },
+      ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  // Inicia em 11 dBm (estavel na antena ceramica do ESP32-C3 SuperMini) e cicla se falhar
+  wifiTxProfileIdx = 0;
+  WiFi.setTxPower(WIFI_TX_PROFILES[wifiTxProfileIdx]);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   lastWifiAttemptAt = millis();
 
@@ -1875,13 +1896,26 @@ void handleWifi(unsigned long now) {
     }
     server.handleClient();
   } else {
+    if (wifiDisconnectFlag) {
+      const uint8_t reason = wifiDisconnectReason;
+      wifiDisconnectFlag = false;
+      Serial.print(F("[WIFI] Desconectado (motivo="));
+      Serial.print(reason);
+      Serial.println(F(")"));
+    }
     if (wifiConnected) {
       wifiConnected = false;
       Serial.println(F("[WIFI] Conexao perdida. Tentando reconectar em segundo plano..."));
     }
     if ((now - lastWifiAttemptAt) >= WIFI_RECONNECT_INTERVAL_MS) {
       lastWifiAttemptAt = now;
-      WiFi.reconnect();
+      wifiTxProfileIdx = static_cast<uint8_t>((wifiTxProfileIdx + 1U) % WIFI_TX_PROFILE_COUNT);
+      WiFi.disconnect(false, false);
+      WiFi.setTxPower(WIFI_TX_PROFILES[wifiTxProfileIdx]);
+      WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+      Serial.print(F("[WIFI] Nova tentativa (perfil TX #"));
+      Serial.print(wifiTxProfileIdx);
+      Serial.println(F(")..."));
     }
   }
 }
