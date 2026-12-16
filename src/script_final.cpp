@@ -180,7 +180,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   .wrap{width:100%;max-width:520px}
   .header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;gap:12px}
   h1{font-size:1.35rem;font-weight:700;letter-spacing:-.01em}
-  .sub{font-size:.82rem;color:var(--muted);margin-top:2px}
   .badge{padding:6px 14px;border-radius:999px;font-weight:700;font-size:.85rem;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
   .badge.auto{background:rgba(34,197,94,.18);color:#4ade80;border:1px solid rgba(34,197,94,.45)}
   .badge.manual{background:rgba(168,85,247,.18);color:#c084fc;border:1px solid rgba(168,85,247,.45)}
@@ -211,8 +210,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   .ctrl-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
   .hint{font-size:.79rem;color:var(--muted);line-height:1.35;flex:1;min-width:180px}
   .btn-sm{padding:6px 10px;font-size:.78rem;border-radius:8px;white-space:nowrap}
-  .btn-danger{color:#fca5a5;border-color:rgba(239,68,68,.35)}
-  .btn-danger:hover{border-color:rgba(239,68,68,.75);color:#fecaca}
   .hist-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
   .tabs{display:inline-flex;gap:4px;background:#0f172a;padding:3px;border-radius:10px;border:1px solid var(--border)}
   .tab{appearance:none;border:none;background:transparent;color:var(--muted);font-size:.78rem;font-weight:600;padding:5px 10px;border-radius:7px;cursor:pointer}
@@ -227,7 +224,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   .point-info{font-size:.79rem;color:#cbd5e1;margin-top:8px;min-height:1.25em;line-height:1.35}
   .hist-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
   .hist-actions{display:flex;gap:6px;flex-wrap:wrap}
-  .hidden{display:none}
   .foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:14px;font-size:.78rem;color:var(--muted)}
   .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--auto);margin-right:6px;vertical-align:middle}
   .dot.err{background:var(--warn)}
@@ -238,7 +234,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
   <div class="header">
     <div>
       <h1>ExaustorTech</h1>
-      <div class="sub">ESP32-C3 SuperMini &bull; MOSFET D4184</div>
     </div>
     <div id="modeBadge" class="badge auto">--</div>
   </div>
@@ -252,13 +247,11 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     <div class="card">
       <div class="label">Umidade</div>
       <div class="val"><span id="hum">--</span><span class="unit">%</span></div>
-      <div class="detail" id="sensorState">Sensor</div>
     </div>
     <div class="card full">
       <div class="label">Velocidade dos Coolers</div>
       <div class="val"><span id="speed">0</span><span class="unit">%</span></div>
       <div class="bar-bg"><div id="bar" class="bar-fill"></div></div>
-      <div class="detail">PWM aplicado: <strong id="pwm">0/255</strong></div>
     </div>
     <div class="card full">
       <div class="label">Controle Remoto</div>
@@ -280,7 +273,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       </div>
       <div class="ctrl-row">
         <div id="ctrlHint" class="hint">Carregando controles...</div>
-        <button id="btnUsePot" class="btn btn-sm hidden" type="button">Usar Potenci&ocirc;metro</button>
       </div>
     </div>
 
@@ -314,7 +306,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
         <div id="histMeta" class="detail" style="margin:0">0 horas salvas (reten&ccedil;&atilde;o: 30 dias)</div>
         <div class="hist-actions">
           <a id="btnCsv" class="btn btn-sm" href="/api/history.csv?hours=720" style="text-decoration:none">Baixar CSV</a>
-          <button id="btnClearHist" class="btn btn-sm btn-danger" type="button">Limpar</button>
         </div>
       </div>
     </div>
@@ -341,7 +332,6 @@ let selectedIdx=-1;
 
 const btnAuto=document.getElementById('btnAuto');
 const btnManual=document.getElementById('btnManual');
-const btnUsePot=document.getElementById('btnUsePot');
 const slider=document.getElementById('speedSlider');
 const sliderVal=document.getElementById('sliderVal');
 const ctrlHint=document.getElementById('ctrlHint');
@@ -407,24 +397,20 @@ function applyState(d,fromControl){
   b.textContent=isAuto?'AUTO':('MANUAL \u2022 '+(isWebManual?'WEB':'POT'));
   b.className='badge '+(isAuto?'auto':'manual');
 
-  const sName=d.sensorName||'Sensor';
   document.getElementById('temp').textContent=d.temp!==null?d.temp.toFixed(1):'N/A';
   document.getElementById('tempAvg').textContent=d.tempAvg!==null?d.tempAvg.toFixed(1):'N/A';
   document.getElementById('hum').textContent=d.humidity!==null?d.humidity.toFixed(1):'N/A';
-  document.getElementById('sensorState').textContent=d.sensorOk?(sName+' OK'):(sName+' sem leitura');
   document.getElementById('speed').textContent=d.speedPct;
   document.getElementById('bar').style.width=d.speedPct+'%';
-  document.getElementById('pwm').textContent=d.pwm+'/255';
   document.getElementById('dot').className='dot';
   document.getElementById('conn').textContent='Online ('+d.ip+')';
   document.getElementById('meta').textContent='Uptime: '+fmtUptime(d.uptimeSec)+' | Wi-Fi: '+d.rssi+' dBm';
 
   btnAuto.className='btn'+(isAuto?' active-auto':'');
   btnManual.className='btn'+(!isAuto?' active-manual':'');
-  btnUsePot.classList.toggle('hidden',!isWebManual);
 
   if(isAuto){
-    ctrlHint.textContent='Autom\u00e1tico via '+sName+' (20\u201332 \u00b0C). Ajustar a velocidade acima muda para Manual.';
+    ctrlHint.textContent='Controle autom\u00e1tico por temperatura (20\u201332 \u00b0C). Ajustar a velocidade acima muda para Manual.';
   }else if(isWebManual){
     ctrlHint.textContent='Fonte ativa: Painel Web (girar o potenci\u00f4metro f\u00edsico retoma o controle).';
   }else{
@@ -469,8 +455,8 @@ function renderHistory(){
     stAvg.textContent='--';
     stMin.textContent='--';
     stMax.textContent='--';
-    chartBox.innerHTML='<div class="chart-empty">Sem registros neste per\u00edodo ainda.<br>As m\u00e9dias por hora s\u00e3o gravadas automaticamente na Flash.</div>';
-    pointInfo.textContent='Aguardando leituras v\u00e1lidas do sensor e sincroniza\u00e7\u00e3o do rel\u00f3gio.';
+    chartBox.innerHTML='<div class="chart-empty">Sem registros neste per\u00edodo ainda.<br>As m\u00e9dias por hora s\u00e3o gravadas automaticamente.</div>';
+    pointInfo.textContent='Aguardando leituras v\u00e1lidas e sincroniza\u00e7\u00e3o do rel\u00f3gio.';
     return;
   }
 
@@ -580,7 +566,7 @@ async function loadHistory(){
     histPoints=Array.isArray(d.points)?d.points:[];
     selectedIdx=histPoints.length-1;
     const closedTxt=d.totalStored===1?'1 hora salva':(d.totalStored+' horas salvas');
-    histMeta.textContent=closedTxt+' na Flash (reten\u00e7\u00e3o: '+d.retentionDays+' dias)';
+    histMeta.textContent=closedTxt+' (reten\u00e7\u00e3o: '+d.retentionDays+' dias)';
     histClock.textContent=d.timeSynced?'Rel\u00f3gio sincronizado':'Aguardando rel\u00f3gio...';
     renderHistory();
   }catch(e){
@@ -630,7 +616,6 @@ function sendControl(params,immediate){
 
 btnAuto.addEventListener('click',()=>sendControl({mode:'auto'},true));
 btnManual.addEventListener('click',()=>sendControl({mode:'manual'},true));
-btnUsePot.addEventListener('click',()=>sendControl({source:'pot'},true));
 
 rangeBtns.forEach(btn=>{
   btn.addEventListener('click',()=>{
@@ -646,14 +631,6 @@ metricBtns.forEach(btn=>{
     metricBtns.forEach(b=>b.classList.toggle('on',b===btn));
     renderHistory();
   });
-});
-
-document.getElementById('btnClearHist').addEventListener('click',async()=>{
-  if(!confirm('Apagar todo o hist\u00f3rico salvo na Flash do ESP32?')) return;
-  try{
-    const r=await fetch('/api/history/clear',{method:'POST',cache:'no-store'});
-    if(r.ok) loadHistory();
-  }catch(e){}
 });
 
 presetBtns.forEach(btn=>{
