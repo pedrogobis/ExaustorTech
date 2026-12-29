@@ -16,6 +16,12 @@ Projeto elétrico e layout furo-a-furo (grade exata de **2,54 mm**, formato pais
 - `ExaustorTech_placa_5x7cm.pdf` — Layout escala 1:1 (70 × 50 mm)
 - `ExaustorTech_placa_5x7cm.svg` — Prévia vetorial ampliada da placa perfurada
 
+### Prévia Visual (Esquemático e Layout 5×7 cm)
+
+| Esquemático Elétrico | Layout Placa Perfurada 5×7 cm |
+| :---: | :---: |
+| ![Esquemático KiCad](../../docs/esquematico_kicad.png) | ![Placa Perfurada 5x7cm](ExaustorTech_placa_5x7cm.svg) |
+
 ---
 
 ## Lista de Materiais para Montagem (BOM)

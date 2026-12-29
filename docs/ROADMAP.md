@@ -4,12 +4,13 @@ Registro de melhorias planejadas para a evolução do projeto após a validaçã
 
 ---
 
-## Status Atual — v1.1 (Concluído e Validado em Bancada — 15/12/2026)
+## Status Atual — v1.2 (Concluído e Validado em Bancada)
 
 - **Controlador:** ESP32-C3 SuperMini (`script_final` como ambiente padrão no `platformio.ini`).
-- **Pinagem oficial:** `POT=GPIO0` | `PWM=GPIO1 (MOSFET D4184)` | `SCL=GPIO2 (AHT20)` | `BOTAO=GPIO3` | `SDA/DHT=GPIO4 (AHT20 auto-detectado / fallback DHT11)`.
-- **Alimentação atual:** **alimentação única 12V** — fonte externa `12V` nos bornes `DC+`/`DC-` do D4184 em paralelo com módulo step-down **LM2596** regulado em **`4,95V`** alimentando o pino `5V` do ESP32-C3 SuperMini *(operação 100% autônoma, sem cabo USB-C)*.
-- **Validação:** sensor **AHT20** via I2C (100 kHz, CRC-8), modo `AUTO` (curva 20 °C–32 °C), modo `MANUAL` (potenciômetro 10k com filtro + zona morta e controle remoto web), acionamento dos coolers 12V, histórico horário de 30 dias em LittleFS e **painel web local em tempo real via Wi-Fi (`/` + `/api/status` + mDNS `exaustortech.local`)** testados e aprovados de forma autônoma.
+- **Pinagem oficial:** `5V=LM2596 (via JP1)` | `POT=GPIO0` | `PWM=GPIO1 (MOSFET D4184)` | `SCL=GPIO2 (AHT20)` | `BOTAO=GPIO3` | `SDA/DHT=GPIO4 (AHT20 auto-detectado / fallback DHT11)`.
+- **Estágio de potência:** módulo **MOSFET D4184** + diodo flyback `1N4007` acionando **4× coolers DC 12V (140 mm) em paralelo** (`~0,44 A` totais) em fonte `12V 2A`.
+- **Alimentação atual:** **alimentação única 12V** — fonte externa `12V 2A` nos bornes `DC+`/`DC-` do D4184 em paralelo com módulo step-down **LM2596** regulado em **`4,95V`–`5,00V`** alimentando o pino `5V` do ESP32-C3 SuperMini *(operação 100% autônoma, sem cabo USB-C)*.
+- **Validação:** sensor **AHT20** via I2C (100 kHz, CRC-8), modo `AUTO` com **histerese de `1,0 °C`** (liga `>= 20,0 °C`, desliga `< 19,0 °C`, rampa até `32,0 °C`), modo `MANUAL` (potenciômetro 10k com filtro + zona morta e controle remoto web), acionamento dos **4 coolers 12V em paralelo**, histórico horário de 30 dias em LittleFS e **painel web local em tempo real via Wi-Fi (`/` + `/api/status` + mDNS `exaustortech.local`)** testados e aprovados de forma autônoma.
 
 ---
 
@@ -38,9 +39,10 @@ Eliminar a necessidade do cabo USB-C para operação contínua, alimentando o **
    - **AHT20** e **Potenciômetro** mantidos no pino **`3V3`** (gerado pelo regulador interno do ESP32-C3).
 5. [x] **Validação autônoma (sem USB-C):**
    - Ligado apenas na fonte 12V, partiu em modo `AUTO`, conectou no Wi-Fi, leu o AHT20 e respondeu ao botão `AUTO ↔ MANUAL`, potenciômetro e painel web, com LM2596 e D4184 frios.
-6. [ ] **Atualização de documentação visual:**
-   - Atualizar [`docs/diagrama_ligacao_esp32c3.png`](diagrama_ligacao_esp32c3.png) adicionando o bloco do LM2596 (`12V → 5V`).
-   - Atualizar o `README.md` com o esquema de alimentação única.
+6. [x] **Atualização de documentação visual:**
+   - Atualizado [`docs/diagrama_ligacao_esp32c3.png`](diagrama_ligacao_esp32c3.png) com **AHT20 (I2C)**, **LM2596 (`12V → 5V` via `JP1`)** e **4× coolers 12V em paralelo** com diodo flyback `1N4007`.
+   - Criado [`docs/teste_aht20_protoboard.png`](teste_aht20_protoboard.png) (substituindo o antigo teste do DHT11) e gerada prévia [`docs/esquematico_kicad.png`](esquematico_kicad.png).
+   - Atualizado o `README.md` com alimentação única, sensor AHT20, 4× coolers e painel web.
 
 ### Cuidados Críticos de Segurança
 - **NUNCA** conecte `12V` diretamente nos pinos `5V` ou `3V3` do ESP32-C3.
@@ -49,12 +51,21 @@ Eliminar a necessidade do cabo USB-C para operação contínua, alimentando o **
 
 ---
 
-## v1.2+ — Backlog de Melhorias Futuras
+## v1.2 — Sensor AHT20, 4× Coolers, Histerese e Documentação Completa *(Concluído)*
 
-- [ ] **Montagem definitiva:** migrar da protoboard para placa perfurada/PCI com bornes parafusados e acomodar em gabinete com passagem de ar e botão/potenciômetro no painel frontal.
-- [ ] **Histerese de `1,0 °C` no `script_final`:** opcionalmente portar a histerese (liga em `>= 20,0 °C`, desliga somente `< 19,0 °C`) caso o ambiente trabalhe frequentemente próximo de `20 °C`.
+- [x] **Suporte ao sensor AHT20 (I2C) com fallback DHT11 + Projeto KiCad 5×7 cm:** driver AHT20 não-bloqueante com CRC-8 (`SDA=GPIO4`, `SCL=GPIO2`, 100 kHz) em `src/script_final.cpp` com auto-detecção (fallback automático para DHT11 se AHT20 não estiver plugado), validado em bancada em 15/12/2026, mais projeto completo em `hardware/kicad/` (ERC=0, DRC=0) para **4× coolers 12V (140 mm)**.
+- [x] **Histerese de `1,0 °C` no `script_final`:** implementada em `src/script_final.cpp` (`AUTO_TEMP_HYSTERESIS_C = 1.0f`, estado `autoFanActive`): liga em `>= 20,0 °C`, mantém rotação mínima segura na banda `[19,0 °C, 20,0 °C]` e desliga somente `< 19,0 °C`, com reset seguro em troca de modo e falha de sensor.
+- [x] **Identidade visual e documentação atualizada:** logo oficial [`docs/logo_exaustortech.png`](logo_exaustortech.png), diagrama principal atualizado com **AHT20 + LM2596 + 4× coolers** ([`docs/diagrama_ligacao_esp32c3.png`](diagrama_ligacao_esp32c3.png)), guia isolado do AHT20 ([`docs/teste_aht20_protoboard.png`](teste_aht20_protoboard.png)) e prévia do esquemático KiCad ([`docs/esquematico_kicad.png`](esquematico_kicad.png)).
 - [x] **Telemetria Wi-Fi (Painel Web Local):** implementado em `src/script_final.cpp` (`/` + `/api/status` + `http://exaustortech.local`), com credenciais protegidas em `include/secrets.h` (fora do Git).
 - [x] **Controle remoto via painel web:** implementado em `src/script_final.cpp` (`POST /api/control` + seletor `AUTO ↔ MANUAL`, slider de velocidade e presets rápidos com retomada automática pelo potenciômetro físico).
 - [x] **Histórico horário persistente (30 dias):** implementado em `src/script_final.cpp` com **LittleFS** (`/history.bin`, 720 horas), sincronização de hora via **NTP** (UTC-3 com fallback via navegador), gráfico SVG interativo (`24h` / `7d` / `30d`, Temp média/mín/máx, Umidade e Cooler) e exportação **CSV** (`/api/history.csv`).
-- [x] **Suporte ao sensor AHT20 (I2C) com fallback DHT11 + Projeto KiCad 5×7 cm:** driver AHT20 não-bloqueante com CRC-8 (`SDA=GPIO4`, `SCL=GPIO2`, 100 kHz) em `src/script_final.cpp` com auto-detecção (fallback automático para DHT11 se AHT20 não estiver plugado), validado em bancada em 15/12/2026, mais projeto completo em `hardware/kicad/` (ERC=0, DRC=0).
 - [x] **Reconexão Wi-Fi resiliente com perfis de potência TX:** ciclo automático de potência (`11 → 8.5 → 15 → 17 → 19.5 dBm`) e registro do motivo de desconexão em `src/script_final.cpp` para maior estabilidade na antena cerâmica do ESP32-C3 SuperMini.
+
+---
+
+## v1.3+ — Backlog de Atualizações Futuras
+
+- [ ] **Montagem definitiva na placa perfurada 5×7 cm:** soldar o layout validado em `hardware/kicad/` com bornes KF301, jumper `JP1` e acomodar em gabinete impresso/ventilado com botão e potenciômetro no painel frontal.
+- [ ] **Ajuste de limiares da curva `AUTO` pelo painel web:** permitir configurar `T_start`, `T_max` e histerese diretamente na interface web com persistência em NVS (`Preferences`).
+- [ ] **Atualização OTA (Over-The-Air):** permitir atualizar o firmware pela rede local sem precisar desconectar a alimentação 12V / plugar USB-C.
+- [ ] **Alertas de sobretemperatura / falha de sensor:** indicador visual destacado no painel web e opcionalmente integração via webhook/MQTT/Home Assistant.

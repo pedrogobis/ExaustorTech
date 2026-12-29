@@ -58,6 +58,7 @@ constexpr int POT_TAKEOVER_DELTA = 180;   // ~4.4% do curso: movimento real do p
 constexpr int AUTO_PWM_MIN = 100;         // ~39% (vence a inercia de coolers 12V)
 constexpr float AUTO_TEMP_START_C = 20.0f;
 constexpr float AUTO_TEMP_MAX_C = 32.0f;
+constexpr float AUTO_TEMP_HYSTERESIS_C = 1.0f; // Liga >= 20.0 C, desliga apenas < 19.0 C
 
 constexpr uint32_t FAN_PWM_FREQ_HZ = 1000UL;
 constexpr uint8_t FAN_PWM_RES_BITS = 8;
@@ -116,6 +117,7 @@ unsigned long ahtTriggerAt = 0;
 uint8_t ahtConsecutiveErrors = 0;
 
 bool automaticMode = true;
+bool autoFanActive = false;
 ManualSource manualSource = ManualSource::POT;
 bool lastRawButton = HIGH;
 bool stableButton = HIGH;
@@ -782,6 +784,9 @@ bool updateButton(unsigned long now) {
     // INPUT_PULLUP: pressao estavel conecta GPIO3 ao GND (LOW)
     if (stableButton == LOW) {
       automaticMode = !automaticMode;
+      if (automaticMode) {
+        autoFanActive = false;
+      }
       manualSource = ManualSource::POT;
       potFilterInitialized = false;
       return true;
@@ -871,6 +876,7 @@ void clearClimateSamples() {
   humidityPct = NAN;
   sampleIndex = 0;
   validSamples = 0;
+  autoFanActive = false;
   for (uint8_t i = 0; i < 3; ++i) {
     tempSamples[i] = NAN;
   }
@@ -1319,8 +1325,25 @@ void anchorPotentiometerForWeb() {
 
 int automaticPwm() {
   const float t = averagedTemperature();
-  if (isnan(t) || t < AUTO_TEMP_START_C) {
+  if (isnan(t)) {
+    autoFanActive = false;
     return 0;
+  }
+
+  const float stopTempC = AUTO_TEMP_START_C - AUTO_TEMP_HYSTERESIS_C;
+  if (!autoFanActive) {
+    if (t < AUTO_TEMP_START_C) {
+      return 0;
+    }
+    autoFanActive = true;
+  } else if (t < stopTempC) {
+    autoFanActive = false;
+    return 0;
+  }
+
+  // Dentro da banda de histerese [19.0 C, 20.0 C], mantem rotacao minima segura
+  if (t <= AUTO_TEMP_START_C) {
+    return AUTO_PWM_MIN;
   }
   if (t >= AUTO_TEMP_MAX_C) {
     return 255;
@@ -1738,6 +1761,9 @@ void handleApiControl() {
 
   if (modeArg == "auto") {
     automaticMode = true;
+    if (!wasAuto) {
+      autoFanActive = false;
+    }
     manualSource = ManualSource::POT;
     appliedPwm = automaticPwm();
     writeFanPwm(appliedPwm);
@@ -1918,7 +1944,7 @@ void setup() {
   Serial.println(F("  ExaustorTech - ESP32-C3 SuperMini (Final + Web)"));
   Serial.println(F("=================================================="));
   Serial.println(F("Portas: POT=GPIO0 | PWM=GPIO1 | SCL=GPIO2 | BOTAO=GPIO3 | SDA/DHT=GPIO4"));
-  Serial.println(F("PWM: LEDC 1 kHz (8 bits) | Modo inicial: AUTO"));
+  Serial.println(F("PWM: LEDC 1 kHz (8 bits) | Modo inicial: AUTO | Curva: 20.0C..32.0C (Histerese: 1.0C)"));
   Serial.println(F("--------------------------------------------------"));
 
   initClimateSensor();
