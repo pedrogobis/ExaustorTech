@@ -1,4 +1,4 @@
-# ExaustorTech — Projeto KiCad para Placa Perfurada 5×7 cm (v1.2 — AHT20 + 4× Coolers)
+# ExaustorTech — Projeto KiCad para Placa Perfurada 5×7 cm (v1.2 — AHT20 + 6× Coolers)
 
 Projeto elétrico e layout furo-a-furo (grade exata de **2,54 mm**, formato paisagem **70 × 50 mm**) pronto para abrir no **KiCad 10** (`ExaustorTech.kicad_pro`) e soldar em placa perfurada universal **5×7 cm** (18×24 furos úteis).
 
@@ -9,7 +9,7 @@ Projeto elétrico e layout furo-a-furo (grade exata de **2,54 mm**, formato pais
 ## Arquivos do Projeto
 
 - `ExaustorTech.kicad_pro` — Arquivo principal do projeto (abra este no KiCad)
-- `ExaustorTech.kicad_sch` — Esquemático elétrico completo (ESP32-C3 + LM2596 + D4184 + AHT20 I2C + 4× Coolers)
+- `ExaustorTech.kicad_sch` — Esquemático elétrico completo (ESP32-C3 + LM2596 + D4184 + AHT20 I2C + saída paralela `J5` para até 6× Coolers)
 - `ExaustorTech.kicad_pcb` — Layout da placa perfurada 5×7 cm na grade 2,54 mm
 - `ExaustorTech.kicad_sym` + `ExaustorTech.pretty/` — Biblioteca local de símbolos e footprints (100% autocontida)
 - `ExaustorTech_esquematico.pdf` — Esquemático pronto para impressão
@@ -33,7 +33,7 @@ Projeto elétrico e layout furo-a-furo (grade exata de **2,54 mm**, formato pais
 | `U2` | **Módulo Step-Down LM2596** (padrão azul 43×21 mm) | 1 | Montado elevado com 4 pinos rígidos (`IN+`, `IN-`, `OUT+`, `OUT-`); **ajustar para 5,00V antes de fechar `JP1`** |
 | `U3` | **Módulo MOSFET D4184** (34×17 mm) | 1 | Lado `DC-/DC+/OUT+/OUT-` voltado para a esquerda, lado `PWM/GND` voltado para a direita |
 | `J1` | **Borne KF301 2 pinos** (5,08 mm) — Entrada 12V | 1 | Recebe os 2 fios vindos do borne/jack P4 da fonte `12V 2A` (`1 = GND`, `2 = +12V`) |
-| `J5` | **Borne KF301 2 pinos** (5,08 mm) — Saída 4× Coolers 140 mm | 1 | Liga os **4 coolers 12V em paralelo** (`0,44 A` totais): `1 = OUT+`, `2 = OUT-` |
+| `J5` | **Borne KF301 2 pinos** (5,08 mm) — Saída 6× Coolers 12V | 1 | Liga os **6 coolers 12V em paralelo** (**4× 140 mm** `0,44 A` + **2× 120 mm `A1225M12S`** `0,50 A` = **`0,94 A`** totais): `1 = OUT+`, `2 = OUT-` *(o layout/esquemático original rotula `J5` como `4x_COOLERS_12V`, mas o borne, o D4184 e o `1N4007` suportam os 6 em paralelo sem alteração na placa)* |
 | `D1` | **Diodo 1N4007** (flyback) | 1 | **Faixa prateada (K)** no pino `1` (`OUT+`), ânodo (A) no pino `2` (`OUT-`) |
 | `JP1` | **Barra de pinos macho 1×2** + **Jumper removível** (2,54 mm) | 1 | Isola o `5V` do LM2596 quando quiser plugar o USB-C no PC |
 | `J2` | **Conector 1×4** (header 2,54 mm ou JST-XH 4p) — **Sensor AHT20 externo** | 1 | Cabo 4 vias levando o AHT20 para fora da caixa: `1 = GND`, `2 = 3V3`, `3 = SDA (GPIO4)`, `4 = SCL (GPIO2)` *(compatível também com DHT11 nos pinos 1–3!)* |
@@ -55,6 +55,6 @@ Projeto elétrico e layout furo-a-furo (grade exata de **2,54 mm**, formato pais
 1. **Remova o jumper `JP1`** e **deixe o ESP32-C3 desencaixado** das barras fêmea.
 2. Conecte a fonte **12V 2A** em `J1` (conferindo polaridade: pino 1 = `GND`, pino 2 = `+12V`).
 3. Meça com multímetro os pinos `OUT+` e `OUT-` do `U2` (LM2596) e gire o trimpot até cravar **`5,00V`**.
-4. Desligue a fonte 12V, encaixe o **ESP32-C3 SuperMini** (USB-C apontado para cima!), plugue `J2` (AHT20), `J3` (Botão), `J4` (Potenciômetro) e `J5` (4× Coolers).
+4. Desligue a fonte 12V, encaixe o **ESP32-C3 SuperMini** (USB-C apontado para cima!), plugue `J2` (AHT20), `J3` (Botão), `J4` (Potenciômetro) e `J5` (6× Coolers em paralelo).
 5. Feche o jumper `JP1` e ligue a fonte 12V na tomada!
 6. **Para reprogramar via PC no futuro:** basta **puxar o jumper `JP1`** (ou desligar a fonte 12V) antes de conectar o cabo USB-C.
